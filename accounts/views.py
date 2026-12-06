@@ -43,6 +43,8 @@ def admin_dashboard(request):
     total_employees = User.objects.filter(role='employee').count()
     total_managers = User.objects.filter(role='manager').count()
     pending_leaves = LeaveRequest.objects.filter(status='pending').count()
+    approved_leaves = LeaveRequest.objects.filter(status='approved').count()
+    total_leaves = LeaveRequest.objects.count()
     
     recent_leaves = LeaveRequest.objects.all()[:10]
     recent_users = User.objects.all()[:5]
@@ -52,6 +54,8 @@ def admin_dashboard(request):
         'total_employees': total_employees,
         'total_managers': total_managers,
         'pending_leaves': pending_leaves,
+        'approved_leaves': approved_leaves,
+        'total_leaves': total_leaves,
         'recent_leaves': recent_leaves,
         'recent_users': recent_users,
     }
@@ -72,12 +76,13 @@ def manager_dashboard(request):
     
     team_leaves = LeaveRequest.objects.filter(
         employee__manager=request.user
-    )[:10]
+    )
     
     context = {
         'team_members': team_members,
         'pending_leaves': pending_leaves,
-        'team_leaves': team_leaves,
+        'team_leaves': team_leaves[:10],
+        'team_requests_count': team_leaves.count(),
         'pending_count': pending_leaves.count(),
         'team_count': team_members.count(),
     }

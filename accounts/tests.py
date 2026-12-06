@@ -339,6 +339,29 @@ class DashboardViewTests(TestCase):
         response = self.client.get('/dashboard/admin/')
         self.assertEqual(response.status_code, 302)  # Redirect
 
+    def test_dashboard_totals_include_requests_beyond_recent_list(self):
+        leave_type = LeaveType.objects.create(name='Annual', default_days=20)
+        for index in range(12):
+            LeaveRequest.objects.create(
+                employee=self.employee, leave_type=leave_type,
+                start_date=date.today() + timedelta(days=index),
+                end_date=date.today() + timedelta(days=index),
+                total_days=1, reason='Time off',
+                status='approved' if index < 3 else 'pending',
+            )
+
+        self.client.force_login(self.admin)
+        admin = self.client.get(reverse('admin_dashboard'))
+        self.assertEqual(admin.context['total_leaves'], 12)
+        self.assertEqual(admin.context['approved_leaves'], 3)
+        self.assertEqual(len(admin.context['recent_leaves']), 10)
+        self.assertNotContains(admin, 'All systems operational')
+
+        self.client.force_login(self.manager)
+        manager = self.client.get(reverse('manager_dashboard'))
+        self.assertEqual(manager.context['team_requests_count'], 12)
+        self.assertEqual(len(manager.context['team_leaves']), 10)
+
 
 class LeaveRequestViewTests(TestCase):
     """Test cases for leave request views"""
