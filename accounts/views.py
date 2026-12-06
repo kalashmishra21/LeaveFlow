@@ -122,17 +122,23 @@ def request_leave(request):
     if request.method == 'POST':
         form = LeaveRequestForm(request.POST)
         if form.is_valid():
-            leave_request = form.save(commit=False)
-            leave_request.employee = request.user
-            
-            manager = form.cleaned_data.get('manager')
-            if manager:
-                request.user.manager = manager
-                request.user.save()
-            
-            leave_request.save()
-            messages.success(request, 'Leave request submitted successfully!')
-            return redirect('employee_dashboard')
+            start = form.cleaned_data['start_date']
+            end = form.cleaned_data['end_date']
+            if LeaveRequest.objects.filter(
+                employee=request.user, status__in=['pending', 'approved'],
+                start_date__lte=end, end_date__gte=start,
+            ).exists():
+                form.add_error('start_date', 'You already have a leave request covering these dates.')
+            else:
+                leave_request = form.save(commit=False)
+                leave_request.employee = request.user
+                manager = form.cleaned_data['manager']
+                if request.user.manager_id != manager.pk:
+                    request.user.manager = manager
+                    request.user.save(update_fields=['manager'])
+                leave_request.save()
+                messages.success(request, 'Leave request submitted successfully!')
+                return redirect('employee_dashboard')
     else:
         form = LeaveRequestForm()
     
@@ -313,35 +319,12 @@ def profile(request):
                     update_session_auth_hash(request, request.user)
                     messages.success(request, 'Password changed successfully!')
         else:
-            # Profile update (no password fields filled)
-            user = request.user
-            user.full_name = request.POST.get('full_name', user.full_name)
-            user.email = request.POST.get('email', user.email)
-            user.department = request.POST.get('department', user.department)
-            
-            # Phone validation - must be exactly 10 digits
-            phone = request.POST.get('phone', '').strip()
-            if phone:
-                # Remove any spaces or dashes
-                phone_clean = ''.join(filter(str.isdigit, phone))
-                if len(phone_clean) != 10:
-                    messages.error(request, 'Phone number must be exactly 10 digits!')
-                    if request.user.role == 'employee':
-                        return redirect('employee_dashboard')
-                    elif request.user.role == 'manager':
-                        return redirect('manager_dashboard')
-                    else:
-                        return redirect('admin_dashboard')
-                user.phone = phone_clean
-            
-            # PROFILE PICTURE UPLOAD - Uses Pillow library to handle image files
-            # request.FILES contains uploaded files from form
-            # Saves to media/profiles/ folder (defined in models.py)
-            if 'profile_picture' in request.FILES:
-                user.profile_picture = request.FILES['profile_picture']
-            
-            user.save()
-            messages.success(request, 'Profile updated successfully!')
+            form = ProfileUpdateForm(request.POST, request.FILES, instance=request.user)
+            if form.is_valid():
+                form.save()
+                messages.success(request, 'Profile updated successfully!')
+            else:
+                return render(request, 'account/profile.html', {'form': form, 'user': request.user}, status=400)
         
         # Redirect based on role
         if request.user.role == 'employee':

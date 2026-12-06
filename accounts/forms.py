@@ -50,15 +50,26 @@ class LeaveRequestForm(forms.ModelForm):
         if start and end:
             if end < start:
                 self.add_error('end_date', 'End date must be on or after start date.')
+            elif end.year != start.year:
+                self.add_error('end_date', 'Please submit a separate request for each calendar year.')
             else:
                 data['total_days'] = (end - start).days + 1
         return data
 
 
 class ProfileUpdateForm(forms.ModelForm):
+    def clean_phone(self):
+        phone = self.cleaned_data['phone'].strip()
+        if not phone:
+            return ''
+        digits = ''.join(character for character in phone if character.isdigit())
+        if len(digits) != 10:
+            raise forms.ValidationError('Phone number must contain exactly 10 digits.')
+        return digits
+
     class Meta:
         model = User
         fields = ['full_name', 'email', 'phone', 'department', 'profile_picture']
         widgets = {
-            'profile_picture': forms.FileInput(attrs={'accept': 'image/*'}),
+            'profile_picture': forms.FileInput(attrs={'accept': 'image/*', 'class': 'form-control'}),
         }
