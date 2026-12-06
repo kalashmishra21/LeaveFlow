@@ -274,6 +274,23 @@ class AuthenticationFlowTests(TestCase):
         self.client.force_login(user)
         self.assertEqual(self.client.get('/profile/').status_code, 200)
 
+    def test_duplicate_profile_email_shows_form_error_without_crashing(self):
+        user = User.objects.create_user(email='profile@example.com', password='Strong-password-832!')
+        User.objects.create_user(email='taken@example.com', password='Strong-password-832!')
+        self.client.force_login(user)
+        response = self.client.post('/profile/', {'email': 'taken@example.com', 'full_name': 'Example', 'phone': '1234567890'})
+        self.assertEqual(response.status_code, 400)
+        self.assertContains(response, 'already exists', status_code=400)
+        user.refresh_from_db()
+        self.assertEqual(user.email, 'profile@example.com')
+
+    def test_weak_profile_password_is_rejected(self):
+        user = User.objects.create_user(email='profile@example.com', password='Strong-password-832!')
+        self.client.force_login(user)
+        self.client.post('/profile/', {'current_password': 'Strong-password-832!', 'new_password': '12345678', 'confirm_password': '12345678'})
+        user.refresh_from_db()
+        self.assertTrue(user.check_password('Strong-password-832!'))
+
 
 class DashboardViewTests(TestCase):
     """Test cases for dashboard views"""
@@ -365,6 +382,29 @@ class LeaveRequestViewTests(TestCase):
         })
         self.assertEqual(response.status_code, 302)
         self.assertEqual(LeaveRequest.objects.get(employee=self.employee).total_days, 3)
+
+    def test_overlapping_leave_is_not_submitted_twice(self):
+        LeaveRequest.objects.create(employee=self.employee, leave_type=self.leave_type,
+                                    start_date=date(2026, 10, 1), end_date=date(2026, 10, 3),
+                                    total_days=3, reason='Travel')
+        self.client.force_login(self.employee)
+        response = self.client.post('/leaves/request/', {
+            'manager': self.manager.pk, 'leave_type': self.leave_type.pk,
+            'start_date': '2026-10-02', 'end_date': '2026-10-04', 'reason': 'Another trip',
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'already have a leave request')
+        self.assertEqual(LeaveRequest.objects.count(), 1)
+
+    def test_cross_year_leave_requires_separate_requests(self):
+        self.client.force_login(self.employee)
+        response = self.client.post('/leaves/request/', {
+            'manager': self.manager.pk, 'leave_type': self.leave_type.pk,
+            'start_date': '2026-12-31', 'end_date': '2027-01-02', 'reason': 'Holiday',
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'separate request for each calendar year')
+        self.assertFalse(LeaveRequest.objects.exists())
 
     def test_repeated_approval_does_not_double_count_balance(self):
         leave = LeaveRequest.objects.create(
