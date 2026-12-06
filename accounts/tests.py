@@ -414,6 +414,25 @@ class ChatViewTests(TestCase):
         response = self.client.get('/chat/users/')
         self.assertEqual(response.status_code, 200)
 
+    def test_chat_is_limited_to_assigned_team(self):
+        outsider = User.objects.create_user(email='outsider@test.com', password='testpass123', role='manager')
+        self.client.force_login(self.employee)
+        self.assertEqual([user['id'] for user in self.client.get('/chat/users/').json()['users']], [self.manager.pk])
+        self.assertEqual(self.client.get(reverse('get_messages', args=[outsider.pk])).status_code, 404)
+        self.assertEqual(self.client.get(reverse('check_new_messages', args=[outsider.pk])).status_code, 404)
+        self.assertEqual(self.client.post(reverse('send_message'), {'receiver_id': outsider.pk, 'message': 'hello'}).status_code, 404)
+        self.assertEqual(ChatMessage.objects.count(), 0)
+
+    def test_chat_with_assigned_manager_works(self):
+        self.client.force_login(self.employee)
+        response = self.client.post(reverse('send_message'), {'receiver_id': self.manager.pk, 'message': 'hello'})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.client.get(reverse('get_messages', args=[self.manager.pk])).json()['messages'][0]['message'], 'hello')
+
+    def test_invalid_chat_payload_returns_bad_request(self):
+        self.client.force_login(self.employee)
+        self.assertEqual(self.client.post(reverse('send_message'), data='{', content_type='application/json').status_code, 400)
+
 
 class DatabaseIntegrityTests(TestCase):
     """Test cases for database integrity"""

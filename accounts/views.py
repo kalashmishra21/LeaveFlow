@@ -8,6 +8,8 @@ from django.views.decorators.http import require_POST
 from django.db import transaction
 from django.db.models import Count, Q
 from django.db.models import F
+from django.core.exceptions import ValidationError
+from django.contrib.auth.password_validation import validate_password
 import json
 from .forms import LeaveRequestForm, ProfileUpdateForm
 from .models import User, LeaveRequest, LeaveBalance, LeaveType, ChatMessage
@@ -191,22 +193,26 @@ def approve_leave(request, leave_id):
             messages.error(request, 'This leave request has already been reviewed.')
             return redirect('manager_dashboard')
         action = request.POST.get('action')
+        if action not in ('approve', 'reject'):
+            messages.error(request, 'Choose approve or reject.')
+            return redirect('manager_dashboard')
         
         if action == 'approve':
+            balance, _ = LeaveBalance.objects.get_or_create(
+                employee=leave_request.employee,
+                leave_type=leave_request.leave_type,
+                year=leave_request.start_date.year,
+                defaults={'total_days': leave_request.leave_type.default_days},
+            )
+            if balance.remaining_days < leave_request.total_days:
+                messages.error(request, 'There is not enough leave balance for this request.')
+                return redirect('manager_dashboard')
             leave_request.status = 'approved'
             leave_request.approved_by = request.user
             leave_request.save()
             messages.success(request, f'Leave request approved for {leave_request.employee.full_name}')
             
-            try:
-                balance = LeaveBalance.objects.get(
-                    employee=leave_request.employee,
-                    leave_type=leave_request.leave_type,
-                    year=timezone.now().year
-                )
-                LeaveBalance.objects.filter(pk=balance.pk).update(used_days=F('used_days') + leave_request.total_days)
-            except LeaveBalance.DoesNotExist:
-                pass
+            LeaveBalance.objects.filter(pk=balance.pk).update(used_days=F('used_days') + leave_request.total_days)
         
         elif action == 'reject':
             leave_request.status = 'rejected'
@@ -296,12 +302,16 @@ def profile(request):
             elif request.user.check_password(new_password):
                 messages.error(request, 'Do not use your old password! Please choose a different password.')
             else:
-                # All validations passed, update password
-                request.user.set_password(new_password)
-                request.user.save()
-                from django.contrib.auth import update_session_auth_hash
-                update_session_auth_hash(request, request.user)
-                messages.success(request, 'Password changed successfully!')
+                try:
+                    validate_password(new_password, request.user)
+                except ValidationError as error:
+                    messages.error(request, ' '.join(error.messages))
+                else:
+                    request.user.set_password(new_password)
+                    request.user.save(update_fields=['password'])
+                    from django.contrib.auth import update_session_auth_hash
+                    update_session_auth_hash(request, request.user)
+                    messages.success(request, 'Password changed successfully!')
         else:
             # Profile update (no password fields filled)
             user = request.user
@@ -361,10 +371,7 @@ def get_chat_users(request):
     Returns JSON with user list and unread message count
     """
     # Role-based chat access: Employees see managers, Managers see their team
-    if request.user.role == 'employee':
-        users = User.objects.filter(role='manager')
-    else:
-        users = User.objects.filter(manager=request.user)
+    users = available_chat_users(request.user)
     
     user_list = []
     users = users.annotate(unread_count=Count(
@@ -382,13 +389,25 @@ def get_chat_users(request):
     return JsonResponse({'users': user_list})
 
 
+def available_chat_users(user):
+    if user.role == 'employee':
+        return User.objects.filter(pk=user.manager_id, role='manager', is_active=True)
+    if user.role == 'manager':
+        return User.objects.filter(manager=user, role='employee', is_active=True)
+    return User.objects.none()
+
+
+def chat_partner_or_404(user, user_id):
+    return get_object_or_404(available_chat_users(user), pk=user_id)
+
+
 @login_required
 def get_messages(request, user_id):
     """
     CHAT API 2: Load chat history between two users
     Returns all messages with attachment info (images/PDFs)
     """
-    other_user = get_object_or_404(User, id=user_id)
+    other_user = chat_partner_or_404(request.user, user_id)
     
     # Complex query: Get messages where BOTH users are sender OR receiver
     # This gets the full conversation between two people
@@ -449,7 +468,16 @@ def send_message(request):
         if not message_text and not attachment:
             return JsonResponse({'error': 'Message or attachment required'}, status=400)
         
-        receiver = get_object_or_404(User, id=receiver_id)
+        receiver = chat_partner_or_404(request.user, receiver_id)
+        if attachment:
+            from django.core.validators import FileExtensionValidator
+            from django.core.exceptions import ValidationError
+            try:
+                FileExtensionValidator(['png', 'jpg', 'jpeg', 'gif', 'webp', 'pdf'])(attachment)
+            except ValidationError:
+                return JsonResponse({'error': 'Only images and PDFs are supported.'}, status=400)
+            if attachment.size > 5 * 1024 * 1024:
+                return JsonResponse({'error': 'Attachments must be under 5 MB.'}, status=400)
         
         # SAVE MESSAGE WITH ATTACHMENT: Pillow handles image processing
         # Files saved to media/chat_attachments/ folder
@@ -478,8 +506,8 @@ def send_message(request):
                 'is_pdf': msg.is_pdf,
             }
         })
-    except Exception as e:
-        return JsonResponse({'error': str(e)}, status=500)
+    except (ValueError, TypeError, json.JSONDecodeError):
+        return JsonResponse({'error': 'Invalid message data.'}, status=400)
 
 
 @login_required
@@ -489,7 +517,7 @@ def check_new_messages(request, user_id):
     This is called repeatedly by JavaScript to get real-time updates
     """
     last_id = request.GET.get('last_id', 0)  # Track last message ID to avoid duplicates
-    other_user = get_object_or_404(User, id=user_id)
+    other_user = chat_partner_or_404(request.user, user_id)
     
     # Get only NEW messages (id greater than last_id)
     # This prevents re-fetching old messages
