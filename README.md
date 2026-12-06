@@ -111,6 +111,17 @@ The build creates an admin only when both admin environment variables are set. C
 
 The scheduled GitHub Actions workflow calls `/health/` about every five minutes. Scheduled jobs can be delayed or skipped; a paid always-on Render instance is the reliable way to avoid the free tier's cold-start loading page. Keeping a free service awake consumes its monthly free instance hours. Render's free PostgreSQL databases expire after 30 days, so use a durable database for long-term accounts. Files uploaded to `/media/` are still stored on the ephemeral filesystem; use persistent object storage before relying on profile pictures or chat attachments across deploys.
 
+### Connect the LeaveFlow Supabase project
+
+The `Kalash Project` organization has a Supabase project named `LeaveFlow` in `ap-south-1`. To connect the Render deployment:
+
+1. In Supabase, open **LeaveFlow → Connect** and copy the **Session pooler** PostgreSQL URI. Use the database password from project setup; reset it in Supabase if you no longer have it.
+2. In the Render web service's **Environment** settings, add `DATABASE_URL` with that URI. Keep it in Render's secret environment settings; never commit it to Git or paste it into a public issue.
+3. Deploy the latest `main` branch. `build.sh` runs Django's checked-in migrations during deployment and seeds the standard leave types.
+4. Check Render deploy logs for successful migrations, then open `/health/` and sign in or create an account.
+
+The app enforces TLS for `DATABASE_URL` connections. This Supabase database starts empty; existing accounts from the previous SQLite database are not copied. Database migration also does not move profile photos or chat attachments.
+
 
 
 ---
