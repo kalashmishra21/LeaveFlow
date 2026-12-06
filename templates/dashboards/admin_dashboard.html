@@ -28,17 +28,17 @@
         <div class="col-lg-3 col-md-6 mb-3">
             <div class="stat-card green">
                 <div class="stat-icon">📊</div>
-                <h6>Active Leaves</h6>
-                <h2>{{ recent_leaves|length }}</h2>
-                <small>This month</small>
+                <h6>Approved Leaves</h6>
+                <h2>{{ approved_leaves }}</h2>
+                <small>All time</small>
             </div>
         </div>
         <div class="col-lg-3 col-md-6 mb-3">
             <div class="stat-card cyan">
                 <div class="stat-icon">✓</div>
-                <h6>System Status</h6>
-                <h2>100%</h2>
-                <small>All systems operational</small>
+                <h6>Leave Requests</h6>
+                <h2>{{ total_leaves }}</h2>
+                <small>All time</small>
             </div>
         </div>
     </div>

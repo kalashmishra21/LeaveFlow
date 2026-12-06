@@ -43,7 +43,7 @@
                 <div class="stat-icon">✅</div>
                 <h6>Approved</h6>
                 <h2>{{ approved_count }}</h2>
-                <small>This year</small>
+                <small>All time</small>
             </div>
         </div>
     </div>
@@ -133,7 +133,7 @@
                         <div class="progress">
                             <div class="progress-bar" role="progressbar" 
                                  data-width="{{ balance.percentage }}"
-                                 aria-valuenow="50" 
+                                 aria-valuenow="{{ balance.percentage }}"
                                  aria-valuemin="0" 
                                  aria-valuemax="100"
                                  aria-label="{{ balance.leave_type.name }} progress"></div>
