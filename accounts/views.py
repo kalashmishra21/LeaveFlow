@@ -441,9 +441,17 @@ def send_message(request):
             attachment = request.FILES.get('attachment')  # Get uploaded file
         else:
             data = json.loads(request.body)
+            if not isinstance(data, dict):
+                return JsonResponse({'error': 'Invalid message data.'}, status=400)
             receiver_id = data.get('receiver_id')
-            message_text = data.get('message', '').strip()
+            message_text = data.get('message', '')
             attachment = None
+
+        if not isinstance(message_text, str):
+            return JsonResponse({'error': 'Message must be text.'}, status=400)
+        message_text = message_text.strip()
+        if not isinstance(receiver_id, (str, int)) or isinstance(receiver_id, bool) or not str(receiver_id).isdecimal():
+            return JsonResponse({'error': 'Valid receiver ID required.'}, status=400)
         
         if not receiver_id:
             return JsonResponse({'error': 'Receiver ID required'}, status=400)
@@ -501,6 +509,8 @@ def check_new_messages(request, user_id):
     """
     last_id = request.GET.get('last_id', 0)  # Track last message ID to avoid duplicates
     other_user = chat_partner_or_404(request.user, user_id)
+    if not str(last_id).isdecimal():
+        return JsonResponse({'error': 'Invalid message cursor.'}, status=400)
     
     # Get only NEW messages (id greater than last_id)
     # This prevents re-fetching old messages
