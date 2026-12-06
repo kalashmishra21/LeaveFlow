@@ -473,6 +473,22 @@ class ChatViewTests(TestCase):
         self.client.force_login(self.employee)
         self.assertEqual(self.client.post(reverse('send_message'), data='{', content_type='application/json').status_code, 400)
 
+    def test_chat_rejects_wrong_json_shapes_and_message_types(self):
+        self.client.force_login(self.employee)
+        for payload in ('[]', 'null', '{"receiver_id": 1, "message": 42}',
+                        '{"receiver_id": 1, "message": null}'):
+            with self.subTest(payload=payload):
+                response = self.client.post(reverse('send_message'), data=payload, content_type='application/json')
+                self.assertEqual(response.status_code, 400)
+        self.assertEqual(ChatMessage.objects.count(), 0)
+
+    def test_chat_poll_rejects_invalid_cursor(self):
+        self.client.force_login(self.employee)
+        url = reverse('check_new_messages', args=[self.manager.pk])
+        for cursor in ('abc', '-1', '1.5'):
+            with self.subTest(cursor=cursor):
+                self.assertEqual(self.client.get(url, {'last_id': cursor}).status_code, 400)
+
 
 class DatabaseIntegrityTests(TestCase):
     """Test cases for database integrity"""
