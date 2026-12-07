@@ -492,6 +492,23 @@ class ChatViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(self.client.get(reverse('get_messages', args=[self.manager.pk])).json()['messages'][0]['message'], 'hello')
 
+    def test_chat_history_is_paged_newest_first(self):
+        ChatMessage.objects.bulk_create([
+            ChatMessage(sender=self.employee, receiver=self.manager, message=f'Message {index}')
+            for index in range(105)
+        ])
+        self.client.force_login(self.employee)
+        url = reverse('get_messages', args=[self.manager.pk])
+        newest = self.client.get(url).json()
+        self.assertEqual(len(newest['messages']), 100)
+        self.assertTrue(newest['has_more'])
+        self.assertEqual(newest['messages'][-1]['message'], 'Message 104')
+        older = self.client.get(url, {'before': newest['messages'][0]['id']}).json()
+        self.assertEqual(len(older['messages']), 5)
+        self.assertFalse(older['has_more'])
+        self.assertEqual(older['messages'][0]['message'], 'Message 0')
+        self.assertEqual(self.client.get(url, {'before': 'bad'}).status_code, 400)
+
     def test_invalid_chat_payload_returns_bad_request(self):
         self.client.force_login(self.employee)
         self.assertEqual(self.client.post(reverse('send_message'), data='{', content_type='application/json').status_code, 400)

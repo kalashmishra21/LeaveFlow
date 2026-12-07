@@ -393,22 +393,29 @@ def chat_partner_or_404(user, user_id):
 def get_messages(request, user_id):
     """
     CHAT API 2: Load chat history between two users
-    Returns all messages with attachment info (images/PDFs)
+    Returns a recent page of messages with attachment info (images/PDFs)
     """
     other_user = chat_partner_or_404(request.user, user_id)
+    before_id = request.GET.get('before')
+    if before_id is not None and (not before_id.isdecimal() or int(before_id) < 1):
+        return JsonResponse({'error': 'Invalid message cursor.'}, status=400)
     
     # Complex query: Get messages where BOTH users are sender OR receiver
     # This gets the full conversation between two people
     messages_qs = ChatMessage.objects.filter(
         sender__in=[request.user, other_user],
         receiver__in=[request.user, other_user]
-    ).select_related('sender').order_by('created_at')
+    ).select_related('sender')
+    if before_id is not None:
+        messages_qs = messages_qs.filter(id__lt=before_id)
+    recent_messages = list(messages_qs.order_by('-id')[:101])
+    has_more = len(recent_messages) > 100
     
     # Mark all received messages as read (removes unread badge)
     ChatMessage.objects.filter(sender=other_user, receiver=request.user, is_read=False).update(is_read=True)
     
     message_list = []
-    for msg in messages_qs:
+    for msg in reversed(recent_messages[:100]):
         msg_data = {
             'id': msg.id,
             'sender_id': msg.sender.id,
@@ -425,7 +432,7 @@ def get_messages(request, user_id):
         }
         message_list.append(msg_data)
     
-    return JsonResponse({'messages': message_list})
+    return JsonResponse({'messages': message_list, 'has_more': has_more})
 
 
 @login_required
