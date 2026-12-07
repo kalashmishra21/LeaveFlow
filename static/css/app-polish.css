@@ -252,6 +252,7 @@ body { background: var(--color-bg); color: var(--color-text); }
   .app-page > .container-fluid { max-width: 100%; padding-inline: 0 !important; }
 }
 @media (max-width: 767px) {
+  body { overflow-x: clip; }
   .app-page { padding: 1rem .75rem !important; }
   .app-page > .container, .app-page > .container-fluid { padding-inline: 0 !important; }
   .content-card .card-header, .card .card-header { gap: .75rem; align-items: flex-start !important; }
@@ -261,10 +262,10 @@ body { background: var(--color-bg); color: var(--color-text); }
   .table { min-width: 540px; }
   .table-responsive { border-radius: 0 0 16px 16px; }
   .chat-container { height: calc(100dvh - 130px); min-height: 460px; }
-  .chat-sidebar { flex: 0 0 auto; max-height: 160px; }
+  .chat-sidebar { flex: 0 0 auto; max-height: 220px; }
   .chat-sidebar-header { padding: .7rem .9rem; }
-  .chat-user-list { min-height: 72px; }
-  .chat-user-item { min-width: 108px; max-width: 140px; gap: .35rem; padding: .55rem; }
+  .chat-user-list { min-height: 96px; flex: 0 0 auto; }
+  .chat-user-item { min-width: 108px; max-width: 140px; min-height: 82px; gap: .35rem; padding: .55rem; }
   .chat-user-info { display: block; min-width: 0; width: 100%; }
   .chat-user-name { font-size: .78rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .chat-user-email { display: none; }
