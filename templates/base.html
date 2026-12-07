@@ -218,7 +218,7 @@
             box-shadow: 0 2px 8px rgba(100, 116, 139, 0.3);
         }
     </style>
-    <link href="{% static 'css/app-polish.css' %}?v=3" rel="stylesheet">
+    <link href="{% static 'css/app-polish.css' %}?v=4" rel="stylesheet">
 </head>
 <body>
     {% block navbar %}
@@ -321,7 +321,7 @@
     
     <main class="main-content">
         <div class="topbar">
-            <button class="sidebar-toggle" id="sidebarToggleBtn">
+            <button type="button" class="sidebar-toggle" id="sidebarToggleBtn" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false">
                 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="currentColor" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M2.5 12a.5.5 0 0 1 .5-.5h10a.5.5 0 0 1 0 1H3a.5.5 0 0 1-.5-.5m0-4a.5.5 0 0 1 .5-.5h10a.5.5 0 0 1 0 1H3a.5.5 0 0 1-.5-.5m0-4a.5.5 0 0 1 .5-.5h10a.5.5 0 0 1 0 1H3a.5.5 0 0 1-.5-.5"/></svg>
             </button>
             <h1 class="topbar-title">{% block page_title %}Dashboard{% endblock %}</h1>
@@ -478,12 +478,18 @@
                 sidebarToggle.addEventListener('click', function() {
                     sidebar.classList.toggle('show');
                     if (overlay) overlay.classList.toggle('show');
+                    sidebarToggle.setAttribute('aria-expanded', sidebar.classList.contains('show') ? 'true' : 'false');
+                    sidebarToggle.setAttribute('aria-label', sidebar.classList.contains('show') ? 'Close navigation' : 'Open navigation');
                 });
             }
             if (overlay) {
                 overlay.addEventListener('click', function() {
                     sidebar.classList.remove('show');
                     overlay.classList.remove('show');
+                    if (sidebarToggle) {
+                        sidebarToggle.setAttribute('aria-expanded', 'false');
+                        sidebarToggle.setAttribute('aria-label', 'Open navigation');
+                    }
                 });
             }
             
