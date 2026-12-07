@@ -10,19 +10,9 @@ A modern leave management system built with Django for efficient leave tracking,
 
 ---
 
-## 📸 Screenshots
+## 📸 Login screen
 
-### Employee Dashboard
-![Employee Dashboard](screenshots/employee-dashboard.png)
-
-### Leave Request Form
-![Leave Request](screenshots/leave-request.png)
-
-### Manager Dashboard
-![Manager Dashboard](screenshots/manager-dashboard.png)
-
-### Real-time Chat
-![Chat Interface](screenshots/chat.png)
+![LeaveFlow login page](screenshots/login.png)
 
 ---
 
@@ -30,7 +20,7 @@ A modern leave management system built with Django for efficient leave tracking,
 
 - 🔐 **Email-based Authentication** - Login with email, role-based access (Admin, Manager, Employee)
 - 📝 **Leave Management** - Request, approve/reject leaves with automatic day calculation
-- 💬 **Real-time Chat** - Employee-Manager messaging with file attachments
+- 💬 **Team Chat** - Employee-Manager messaging with polling and file attachments
 - 📊 **Dashboard Analytics** - Track leave requests, balances, and team statistics
 - 🎨 **Modern UI** - Dark theme with glassmorphism design and smooth animations
 - 📱 **Responsive Design** - Works on mobile, tablet, and desktop
@@ -105,11 +95,13 @@ Set these environment variables on the web service:
 | `ALLOWED_HOSTS` | `leaveflow-4ppo.onrender.com` (include any custom domain) |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Optional, only for initial admin creation; choose a strong password |
 
-Build command: `bash build.sh`. Start command: `gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers 2 --threads 2 --timeout 90`.
+Build command: `./build.sh`. Start command: `gunicorn config.wsgi:application`. Health check path: `/health/`.
 
 The build creates an admin only when both admin environment variables are set. Change or remove `ADMIN_PASSWORD` in Render after the first deploy. Existing accounts remain in PostgreSQL through restarts. Accounts previously stored in Render's SQLite filesystem cannot be restored after that instance has restarted unless you already have a backup.
 
 The scheduled GitHub Actions workflow calls `/health/` about every five minutes. Scheduled jobs can be delayed or skipped; a paid always-on Render instance is the reliable way to avoid the free tier's cold-start loading page. Keeping a free service awake consumes its monthly free instance hours. Render's free PostgreSQL databases expire after 30 days, so use a durable database for long-term accounts. Files uploaded to `/media/` are still stored on the ephemeral filesystem; use persistent object storage before relying on profile pictures or chat attachments across deploys.
+
+The Render service and Supabase database should be in nearby regions for lower request latency. Dashboard and leave queries are batched, but a distant database still adds network time to each request. On the free Render instance, the first request after idle can remain slow because the service has to start again.
 
 ### Connect the LeaveFlow Supabase project
 
