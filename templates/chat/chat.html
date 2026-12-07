@@ -100,6 +100,12 @@ let lastMessageId = 0;
 let pollInterval = null;
 let allUsers = [];
 let selectedFile = null;
+let pollPending = false;
+let conversationVersion = 0;
+
+function escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[char]));
+}
 
 document.addEventListener('DOMContentLoaded', function() {
     loadChatUsers();
@@ -112,6 +118,25 @@ document.addEventListener('DOMContentLoaded', function() {
     // Search functionality
     document.getElementById('userSearch').addEventListener('input', function(e) {
         filterUsers(e.target.value);
+    });
+    document.getElementById('chatUserList').addEventListener('click', function(event) {
+        const item = event.target.closest('[data-user-id]');
+        if (!item) return;
+        const user = allUsers.find(candidate => candidate.id === Number(item.dataset.userId));
+        if (user) selectUser(user.id, user.name, user.email, item);
+    });
+    document.getElementById('chatUserList').addEventListener('keydown', function(event) {
+        if (event.key === 'Enter' || event.key === ' ') {
+            const item = event.target.closest('[data-user-id]');
+            if (item) { event.preventDefault(); item.click(); }
+        }
+    });
+    document.getElementById('chatMessages').addEventListener('click', function(event) {
+        const older = event.target.closest('[data-before]');
+        if (older && currentChatUser) loadMessages(currentChatUser, older.dataset.before);
+    });
+    document.addEventListener('visibilitychange', function() {
+        if (!document.hidden && currentChatUser) checkNewMessages(currentChatUser);
     });
     
     // File attachment
@@ -165,22 +190,24 @@ function renderUserList(users) {
         return;
     }
     list.innerHTML = users.map(user => `
-        <div class="chat-user-item ${currentChatUser === user.id ? 'active' : ''}" onclick="selectUser(${user.id}, '${user.name.replace(/'/g, "\\'")}', '${user.email}')">
+        <div class="chat-user-item ${currentChatUser === user.id ? 'active' : ''}" data-user-id="${user.id}" role="button" tabindex="0">
             <div class="chat-user-avatar">
-                <span>${user.name.charAt(0).toUpperCase()}</span>
+                <span>${escapeHtml(user.name.charAt(0).toUpperCase())}</span>
                 <div class="chat-user-status online"></div>
             </div>
             <div class="chat-user-info">
-                <div class="chat-user-name">${user.name}</div>
-                <div class="chat-user-email">${user.email}</div>
+                <div class="chat-user-name">${escapeHtml(user.name)}</div>
+                <div class="chat-user-email">${escapeHtml(user.email)}</div>
             </div>
             ${user.unread > 0 ? `<div class="chat-unread-badge">${user.unread}</div>` : ''}
         </div>
     `).join('');
 }
 
-function selectUser(userId, userName, userEmail) {
+function selectUser(userId, userName, userEmail, item) {
     currentChatUser = userId;
+    lastMessageId = 0;
+    conversationVersion++;
     document.getElementById('chatWithName').textContent = userName;
     document.getElementById('chatWithEmail').textContent = userEmail;
     document.getElementById('chatAvatarLetter').textContent = userName.charAt(0).toUpperCase();
@@ -192,7 +219,7 @@ function selectUser(userId, userName, userEmail) {
     document.getElementById('chatInput').focus();
     
     document.querySelectorAll('.chat-user-item').forEach(el => el.classList.remove('active'));
-    event.currentTarget.classList.add('active');
+    item.classList.add('active');
     
     loadMessages(userId);
     
@@ -204,10 +231,13 @@ function selectUser(userId, userName, userEmail) {
     }, 5000);
 }
 
-function loadMessages(userId) {
-    fetch(`/chat/messages/${userId}/`)
+function loadMessages(userId, before = null) {
+    const version = conversationVersion;
+    const endpoint = `/chat/messages/${userId}/` + (before ? `?before=${before}` : '');
+    fetch(endpoint)
         .then(res => res.json())
         .then(data => {
+            if (version !== conversationVersion || userId !== currentChatUser) return;
             const container = document.getElementById('chatMessages');
             if (data.messages.length === 0) {
                 container.innerHTML = `
@@ -229,14 +259,24 @@ function loadMessages(userId) {
                 // Add date separator
                 if (msg.date !== currentDate) {
                     currentDate = msg.date;
-                    html += `<div class="chat-date-separator"><span>${msg.date}</span></div>`;
+                    html += `<div class="chat-date-separator"><span>${escapeHtml(msg.date)}</span></div>`;
                 }
                 
                 html += renderMessageBubble(msg, msg.is_mine);
             });
             
-            container.innerHTML = html;
-            container.scrollTop = container.scrollHeight;
+            if (data.has_more) {
+                html = `<button type="button" class="btn btn-outline-primary btn-sm d-block mx-auto my-3" data-before="${data.messages[0].id}">Load older messages</button>` + html;
+            }
+            if (before) {
+                const oldHeight = container.scrollHeight;
+                container.querySelector('[data-before]')?.remove();
+                container.insertAdjacentHTML('afterbegin', html);
+                container.scrollTop += container.scrollHeight - oldHeight;
+            } else {
+                container.innerHTML = html;
+                container.scrollTop = container.scrollHeight;
+            }
         });
 }
 
@@ -246,6 +286,7 @@ function sendMessage() {
     
     if (!currentChatUser) return;
     if (!message && !selectedFile) return;
+    const recipientId = currentChatUser;
     
     const sendBtn = document.getElementById('sendBtn');
     sendBtn.disabled = true;
@@ -253,7 +294,7 @@ function sendMessage() {
     // FILE UPLOAD: Use FormData to send files (images/PDFs)
     // FormData automatically sets Content-Type to multipart/form-data
     const formData = new FormData();
-    formData.append('receiver_id', currentChatUser);
+    formData.append('receiver_id', recipientId);
     formData.append('message', message);
     
     // Attach file if selected (from file input)
@@ -274,6 +315,7 @@ function sendMessage() {
         if (data.success) {
             input.value = '';
             clearFileSelection();
+            if (recipientId !== currentChatUser) { sendBtn.disabled = false; return; }
             
             const container = document.getElementById('chatMessages');
             
@@ -284,10 +326,13 @@ function sendMessage() {
             container.innerHTML += renderMessageBubble(data.message, true);
             container.scrollTop = container.scrollHeight;
             lastMessageId = data.message.id;
+        } else {
+            document.getElementById('chatWithEmail').textContent = data.error || 'Message could not be sent. Try again.';
         }
         sendBtn.disabled = false;
     })
     .catch(() => {
+        document.getElementById('chatWithEmail').textContent = 'Connection interrupted. Try sending again.';
         sendBtn.disabled = false;
     });
 }
@@ -295,9 +340,12 @@ function sendMessage() {
 // POLLING FUNCTION: Called every 2 seconds to check for new messages
 // Tracks lastMessageId to avoid fetching duplicate messages
 function checkNewMessages(userId) {
+    if (pollPending) return;
+    pollPending = true;
     fetch(`/chat/check/${userId}/?last_id=${lastMessageId}`)  // Only get messages after lastMessageId
         .then(res => res.json())
         .then(data => {
+            if (userId !== currentChatUser) return;
             if (data.messages.length > 0) {
                 const container = document.getElementById('chatMessages');
                 data.messages.forEach(msg => {
@@ -306,7 +354,7 @@ function checkNewMessages(userId) {
                 });
                 container.scrollTop = container.scrollHeight;
             }
-        });
+        }).catch(() => {}).finally(() => { pollPending = false; });
 }
 
 function showFilePreview(file) {
@@ -343,20 +391,22 @@ function clearFileSelection() {
 
 function renderAttachment(msg) {
     if (!msg.has_attachment) return '';
+    const url = escapeHtml(msg.attachment_url);
+    const name = escapeHtml(msg.attachment_name);
     
     if (msg.is_image) {
         return `<div class="chat-attachment chat-image">
-            <a href="${msg.attachment_url}" target="_blank">
-                <img src="${msg.attachment_url}" alt="${msg.attachment_name}" loading="lazy">
+            <a href="${url}" target="_blank" rel="noopener noreferrer">
+                <img src="${url}" alt="${name}" loading="lazy">
             </a>
         </div>`;
     } else if (msg.is_pdf) {
         return `<div class="chat-attachment chat-pdf">
-            <a href="${msg.attachment_url}" target="_blank" class="pdf-link">
+            <a href="${url}" target="_blank" rel="noopener noreferrer" class="pdf-link">
                 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="currentColor" viewBox="0 0 16 16">
                     <path d="M14 14V4.5L9.5 0H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2M9.5 3A1.5 1.5 0 0 0 11 4.5h2V14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1h5.5z"/>
                 </svg>
-                <span>${msg.attachment_name || 'PDF Document'}</span>
+                <span>${name || 'PDF Document'}</span>
             </a>
         </div>`;
     }
@@ -365,7 +415,7 @@ function renderAttachment(msg) {
 
 function renderMessageBubble(msg, isMine) {
     const attachmentHtml = renderAttachment(msg);
-    const messageText = msg.message ? `<div class="chat-bubble-content">${msg.message}</div>` : '';
+    const messageText = msg.message ? `<div class="chat-bubble-content">${escapeHtml(msg.message)}</div>` : '';
     const tickIcon = isMine ? '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16"><path d="M12.354 4.354a.5.5 0 0 0-.708-.708L5 10.293 1.854 7.146a.5.5 0 1 0-.708.708l3.5 3.5a.5.5 0 0 0 .708 0zm-4.208 7-.896-.897.707-.707.543.543 6.646-6.647a.5.5 0 0 1 .708.708l-7 7a.5.5 0 0 1-.708 0"/></svg>' : '';
     
     return `
@@ -374,7 +424,7 @@ function renderMessageBubble(msg, isMine) {
                 ${attachmentHtml}
                 ${messageText}
                 <div class="chat-bubble-time">
-                    ${msg.time}
+                    ${escapeHtml(msg.time)}
                     ${tickIcon}
                 </div>
             </div>
