@@ -38,24 +38,28 @@ def admin_dashboard(request):
     if request.user.role != 'admin':
         messages.error(request, 'Access denied. Admin only.')
         return redirect('account_login')
+
+    user_counts = User.objects.aggregate(
+        total=Count('id'),
+        employees=Count('id', filter=Q(role='employee')),
+        managers=Count('id', filter=Q(role='manager')),
+    )
+    leave_counts = LeaveRequest.objects.aggregate(
+        total=Count('id'),
+        pending=Count('id', filter=Q(status='pending')),
+        approved=Count('id', filter=Q(status='approved')),
+    )
     
-    total_users = User.objects.count()
-    total_employees = User.objects.filter(role='employee').count()
-    total_managers = User.objects.filter(role='manager').count()
-    pending_leaves = LeaveRequest.objects.filter(status='pending').count()
-    approved_leaves = LeaveRequest.objects.filter(status='approved').count()
-    total_leaves = LeaveRequest.objects.count()
-    
-    recent_leaves = LeaveRequest.objects.all()[:10]
+    recent_leaves = LeaveRequest.objects.select_related('employee', 'leave_type')[:10]
     recent_users = User.objects.all()[:5]
     
     context = {
-        'total_users': total_users,
-        'total_employees': total_employees,
-        'total_managers': total_managers,
-        'pending_leaves': pending_leaves,
-        'approved_leaves': approved_leaves,
-        'total_leaves': total_leaves,
+        'total_users': user_counts['total'],
+        'total_employees': user_counts['employees'],
+        'total_managers': user_counts['managers'],
+        'pending_leaves': leave_counts['pending'],
+        'approved_leaves': leave_counts['approved'],
+        'total_leaves': leave_counts['total'],
         'recent_leaves': recent_leaves,
         'recent_users': recent_users,
     }
@@ -72,11 +76,11 @@ def manager_dashboard(request):
     pending_leaves = LeaveRequest.objects.filter(
         employee__manager=request.user,
         status='pending'
-    )
+    ).select_related('employee', 'leave_type')
     
     team_leaves = LeaveRequest.objects.filter(
         employee__manager=request.user
-    )
+    ).select_related('employee', 'leave_type')
     
     context = {
         'team_members': team_members,
@@ -95,11 +99,11 @@ def employee_dashboard(request):
         messages.error(request, 'Access denied. Employee only.')
         return redirect('home')
     
-    my_leaves = LeaveRequest.objects.filter(employee=request.user)
+    my_leaves = LeaveRequest.objects.filter(employee=request.user).select_related('leave_type')
     leave_balances = LeaveBalance.objects.filter(
         employee=request.user,
         year=timezone.now().year
-    )
+    ).select_related('leave_type')
     
     for balance in leave_balances:
         if balance.total_days > 0:
@@ -107,15 +111,18 @@ def employee_dashboard(request):
         else:
             balance.percentage = 0
     
-    pending_count = my_leaves.filter(status='pending').count()
-    approved_count = my_leaves.filter(status='approved').count()
+    counts = my_leaves.aggregate(
+        total=Count('id'),
+        pending=Count('id', filter=Q(status='pending')),
+        approved=Count('id', filter=Q(status='approved')),
+    )
     
     context = {
         'my_leaves': my_leaves[:10],
         'leave_balances': leave_balances,
-        'pending_count': pending_count,
-        'approved_count': approved_count,
-        'total_requests': my_leaves.count(),
+        'pending_count': counts['pending'],
+        'approved_count': counts['approved'],
+        'total_requests': counts['total'],
     }
     return render(request, 'dashboards/employee_dashboard.html', context)
 
@@ -152,7 +159,7 @@ def request_leave(request):
 
 @login_required
 def my_leaves(request):
-    leaves = LeaveRequest.objects.filter(employee=request.user)
+    leaves = LeaveRequest.objects.filter(employee=request.user).select_related('leave_type')
     return render(request, 'leaves/my_leaves.html', {'leaves': leaves})
 
 
@@ -172,7 +179,7 @@ def all_leaves(request):
     if status_filter:
         leaves = leaves.filter(status=status_filter)
     
-    leaves = leaves.order_by('-created_at')
+    leaves = leaves.select_related('employee', 'leave_type').order_by('-created_at')
     
     context = {
         'leaves': leaves,
@@ -260,7 +267,7 @@ def team_history(request):
     
     team_leaves = LeaveRequest.objects.filter(
         employee__manager=request.user
-    ).order_by('-created_at')
+    ).select_related('employee', 'leave_type').order_by('-created_at')
     
     if status_filter:
         team_leaves = team_leaves.filter(status=status_filter)
