@@ -239,3 +239,45 @@ body { background: var(--color-bg); color: var(--color-text); }
   .main-content .leave-request-card { border-radius: 20px; }
   .leave-request-layout .d-flex.gap-3.mt-4 { flex-wrap: wrap; }
 }
+
+/* Small screens: keep navigation, tables and chat within the viewport. */
+.main-content, .app-page, .app-page .row > *, .content-card, .chat-main { min-width: 0; }
+.table-responsive { max-width: 100%; -webkit-overflow-scrolling: touch; }
+@media (max-width: 991px) {
+  .sidebar { height: 100dvh; max-width: min(300px, 86vw); }
+  .sidebar-toggle { color: var(--color-text); flex: 0 0 auto; border-radius: 10px; }
+  .sidebar-toggle:hover { background: rgba(21,94,117,.1); }
+  .topbar { gap: .65rem; justify-content: flex-start; }
+  .topbar-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .app-page > .container-fluid { max-width: 100%; padding-inline: 0 !important; }
+}
+@media (max-width: 767px) {
+  .app-page { padding: 1rem .75rem !important; }
+  .app-page > .container, .app-page > .container-fluid { padding-inline: 0 !important; }
+  .content-card .card-header, .card .card-header { gap: .75rem; align-items: flex-start !important; }
+  .content-card .card-header .btn { flex-shrink: 0; }
+  .main-content .stat-card { min-height: 145px; padding: 1.15rem; }
+  .main-content .stat-card h2 { font-size: 2.1rem; }
+  .table { min-width: 540px; }
+  .table-responsive { border-radius: 0 0 16px 16px; }
+  .chat-container { height: calc(100dvh - 130px); min-height: 460px; }
+  .chat-sidebar { flex: 0 0 auto; max-height: 160px; }
+  .chat-sidebar-header { padding: .7rem .9rem; }
+  .chat-user-list { min-height: 72px; }
+  .chat-user-item { min-width: 108px; max-width: 140px; gap: .35rem; padding: .55rem; }
+  .chat-user-info { display: block; min-width: 0; width: 100%; }
+  .chat-user-name { font-size: .78rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chat-user-email { display: none; }
+  .chat-main { flex: 1; min-height: 0; }
+  .chat-messages { min-height: 0; padding: .85rem; }
+  .chat-bubble { max-width: min(90%, 350px); }
+  .chat-input-area { padding: .65rem; }
+  .chat-input-hint { display: none; }
+}
+@media (max-width: 380px) {
+  .app-page { padding: .75rem .5rem !important; }
+  .topbar { padding: .75rem .65rem; }
+  .topbar-title { font-size: 1.05rem; }
+  .content-card .card-header { padding: 1rem; }
+  .content-card .card-body { padding: .85rem; }
+}
